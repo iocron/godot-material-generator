@@ -138,11 +138,14 @@ static func _create_material_file(output_path: String, textures: Dictionary, mer
 	
 	# Apply texture property overrides if requested
 	if apply_overrides:
-		if textures.has("roughness_texture"):
+		if material.get("roughness_texture") != null:
+		# if textures.has("roughness_texture"):
 			material.set("roughness_texture_channel", BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE)
-		if textures.has("ao_texture"):
+		if material.get("ao_texture") != null:
+		# if textures.has("ao_texture"):
 			material.set("ao_texture_channel", BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE)
-		if textures.has("heightmap_texture"):
+		if material.get("heightmap_texture") != null:
+		# if textures.has("heightmap_texture"):
 			material.set("heightmap_scale", 1.0)
 	
 	# Set the resource path before saving to ensure proper cache handling

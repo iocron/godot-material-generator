@@ -19,7 +19,7 @@ var output_location_mode = 0  # 0=current, 1=parent, 2=custom
 var custom_output_path = ""
 var recursive_mode = true # Handle multiple material folders
 var recursive_checkbox: CheckBox
-var apply_texture_overrides = false
+var apply_texture_overrides = true
 var texture_overrides_checkbox: CheckBox
 var selected_folder_path = ""
 var select_folder_button: Button
