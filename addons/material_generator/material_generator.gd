@@ -25,7 +25,7 @@ const TEXTURE_TYPES = {
 	"emission": "emission_texture"
 }
 
-static func generate_material(folder_path: String, force_overwrite: bool = false, output_folder: String = "", merge_mode: bool = false) -> Dictionary:
+static func generate_material(folder_path: String, force_overwrite: bool = false, output_folder: String = "", merge_mode: bool = false, apply_overrides: bool = false) -> Dictionary:
 	folder_path = folder_path.rstrip("/")
 	
 	if not folder_path.begins_with("res://") and not folder_path.begins_with("user://"):
@@ -82,7 +82,7 @@ static func generate_material(folder_path: String, force_overwrite: bool = false
 		if FileAccess.file_exists(output_path) and not force_overwrite and not merge_mode:
 			results.append({"status": "exists", "path": output_path, "textures": textures, "material_name": material_name})
 		else:
-			var result = _create_material_file(output_path, textures, merge_mode)
+			var result = _create_material_file(output_path, textures, merge_mode, apply_overrides)
 			result["material_name"] = material_name
 			results.append(result)
 	
@@ -91,7 +91,7 @@ static func generate_material(folder_path: String, force_overwrite: bool = false
 	else:
 		return {"status": "multiple", "results": results}
 
-static func _create_material_file(output_path: String, textures: Dictionary, merge_mode: bool = false) -> Dictionary:
+static func _create_material_file(output_path: String, textures: Dictionary, merge_mode: bool = false, apply_overrides: bool = false) -> Dictionary:
 	if not output_path.begins_with("res://") and not output_path.begins_with("user://"):
 		return {"status": "error", "message": "Error: Output path must be a valid res:// or user:// path: " + output_path}
 	
@@ -135,6 +135,15 @@ static func _create_material_file(output_path: String, textures: Dictionary, mer
 						material.set(enable_prop, props.enable_if_new[enable_prop])
 			else:
 				skipped_textures.append(textures[texture_key])
+	
+	# Apply texture property overrides if requested
+	if apply_overrides:
+		if textures.has("roughness_texture"):
+			material.set("roughness_texture_channel", BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE)
+		if textures.has("ao_texture"):
+			material.set("ao_texture_channel", BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE)
+		if textures.has("heightmap_texture"):
+			material.set("heightmap_scale", 1.0)
 	
 	# Set the resource path before saving to ensure proper cache handling
 	material.take_over_path(output_path)

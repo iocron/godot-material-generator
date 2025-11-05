@@ -19,6 +19,8 @@ var output_location_mode = 0  # 0=current, 1=parent, 2=custom
 var custom_output_path = ""
 var recursive_mode = true # Handle multiple material folders
 var recursive_checkbox: CheckBox
+var apply_texture_overrides = false
+var texture_overrides_checkbox: CheckBox
 var selected_folder_path = ""
 var select_folder_button: Button
 var generate_action_button: Button
@@ -44,12 +46,23 @@ func _ready():
 	select_folder_button.add_theme_color_override("font_color", Color.YELLOW)
 	folder_selection_container.add_child(select_folder_button)
 	
+	var checkbox_container = HBoxContainer.new()
+	
 	recursive_checkbox = CheckBox.new()
 	recursive_checkbox.text = "Recursive"
 	recursive_checkbox.button_pressed = true
 	recursive_checkbox.tooltip_text = "When enabled, processes all subfolders within the selected folder.\nWhen disabled, only processes the selected folder itself."
 	recursive_checkbox.toggled.connect(_on_recursive_toggled)
-	folder_selection_container.add_child(recursive_checkbox)
+	checkbox_container.add_child(recursive_checkbox)
+	
+	texture_overrides_checkbox = CheckBox.new()
+	texture_overrides_checkbox.text = "Override to sane defaults (AmbientCG compatible)"
+	texture_overrides_checkbox.button_pressed = true
+	texture_overrides_checkbox.tooltip_text = "Apply standard texture channel settings:\n• Roughness → Texture Channel: Gray\n• Ambient Occlusion → Texture Channel: Gray\n• Height → Scale: 1.0\n\nINFO: Use this if you have Materials from AmbientCG or similar Sources."
+	texture_overrides_checkbox.toggled.connect(_on_texture_overrides_toggled)
+	checkbox_container.add_child(texture_overrides_checkbox)
+	
+	folder_selection_container.add_child(checkbox_container)
 	
 	main_container.add_child(folder_selection_container)
 	
@@ -150,6 +163,9 @@ func _ready():
 func _on_recursive_toggled(enabled: bool):
 	recursive_mode = enabled
 
+func _on_texture_overrides_toggled(enabled: bool):
+	apply_texture_overrides = enabled
+
 func _on_output_location_changed(index: int):
 	output_location_mode = index
 	custom_output_button.visible = (index == 2)
@@ -217,7 +233,7 @@ func _on_generate_materials_pressed():
 func _process_single(path: String):
 	pending_materials = [path]
 	current_material_index = 0
-	var result = generator.generate_material(path, overwrite_all, _get_output_path(path), merge_all)
+	var result = generator.generate_material(path, overwrite_all, _get_output_path(path), merge_all, apply_texture_overrides)
 	_handle_result(result)
 
 func _process_batch(parent_path: String):
@@ -250,7 +266,7 @@ func _process_next_material():
 		return
 	
 	var folder_path = pending_materials[current_material_index]
-	var result = generator.generate_material(folder_path, overwrite_all, _get_output_path(folder_path), merge_all)
+	var result = generator.generate_material(folder_path, overwrite_all, _get_output_path(folder_path), merge_all, apply_texture_overrides)
 	_handle_result(result)
 
 func _get_output_path(folder_path: String) -> String:
@@ -321,11 +337,11 @@ func _handle_single_result(result: Dictionary, should_append: bool, should_advan
 						_refresh_inspector()
 			elif overwrite_all:
 				var folder_path = pending_materials[current_material_index]
-				var overwrite_result = generator.generate_material(folder_path, true, _get_output_path(folder_path), false)
+				var overwrite_result = generator.generate_material(folder_path, true, _get_output_path(folder_path), false, apply_texture_overrides)
 				_handle_result(overwrite_result)  # Recursively handle in case of multiple materials
 			elif merge_all:
 				var folder_path = pending_materials[current_material_index]
-				var merge_result = generator.generate_material(folder_path, false, _get_output_path(folder_path), true)
+				var merge_result = generator.generate_material(folder_path, false, _get_output_path(folder_path), true, apply_texture_overrides)
 				_handle_result(merge_result)  # Recursively handle in case of multiple materials
 			else:
 				_show_overwrite_dialog(result.path)
@@ -355,7 +371,7 @@ func _on_overwrite_confirmed():
 	if apply_to_all_checkbox.button_pressed:
 		overwrite_all = true
 	var folder_path = pending_materials[current_material_index]
-	var result = generator.generate_material(folder_path, true, _get_output_path(folder_path), false)
+	var result = generator.generate_material(folder_path, true, _get_output_path(folder_path), false, apply_texture_overrides)
 	_set_result(result.message, result.status == "error", should_append)
 	current_material_index += 1
 	if current_material_index < pending_materials.size():
@@ -388,7 +404,7 @@ func _on_custom_action(action: String):
 			if apply_to_all_checkbox.button_pressed:
 				merge_all = true
 			var folder_path = pending_materials[current_material_index]
-			var result = generator.generate_material(folder_path, false, _get_output_path(folder_path), true)
+			var result = generator.generate_material(folder_path, false, _get_output_path(folder_path), true, apply_texture_overrides)
 			_set_result(result.message, result.status == "error", should_append)
 			current_material_index += 1
 			if current_material_index < pending_materials.size():
