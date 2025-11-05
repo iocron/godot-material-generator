@@ -33,13 +33,13 @@ static func generate_material(folder_path: String, force_overwrite: bool = false
 	if not dir:
 		return {"status": "error", "message": "Error: Could not open folder: " + folder_path}
 	
-	var textures = {}
-	var material_name = folder_path.get_file()
-	
 	# Scan current folder and common texture subdirectories
 	var scan_paths = [folder_path]
 	if dir.dir_exists(folder_path.path_join("textures")):
 		scan_paths.append(folder_path.path_join("textures"))
+	
+	# Group textures by their base name
+	var material_sets = {}
 	
 	for scan_path in scan_paths:
 		var scan_dir = DirAccess.open(scan_path)
@@ -50,28 +50,41 @@ static func generate_material(folder_path: String, force_overwrite: bool = false
 		var file_name = scan_dir.get_next()
 		while file_name != "":
 			if not scan_dir.current_is_dir() and not file_name.ends_with(".import"):
-				var lower_name = file_name.to_lower().replace("_", "").replace("-", "")
-				for texture_type in TEXTURE_TYPES:
-					if lower_name.contains(texture_type):
-						var property = TEXTURE_TYPES[texture_type]
-						if not textures.has(property):
-							textures[property] = scan_path.path_join(file_name)
-						break
+				var texture_info = _parse_texture_file(file_name)
+				if texture_info:
+					var base_name = texture_info.base_name
+					var property = texture_info.property
+					
+					if not material_sets.has(base_name):
+						material_sets[base_name] = {}
+					
+					if not material_sets[base_name].has(property):
+						material_sets[base_name][property] = scan_path.path_join(file_name)
 			file_name = scan_dir.get_next()
 		scan_dir.list_dir_end()
 	
-	if textures.is_empty():
+	if material_sets.is_empty():
 		return {"status": "error", "message": "Error: No texture files found in folder"}
 	
+	# Generate materials for each set
+	var results = []
 	var output_base = output_folder if not output_folder.is_empty() else folder_path.get_base_dir()
-	var output_path = output_base.path_join(material_name + ".tres")
 	
-	if FileAccess.file_exists(output_path) and not force_overwrite and not merge_mode:
-		return {"status": "exists", "path": output_path, "textures": textures, "folder_path": folder_path}
+	for material_name in material_sets:
+		var textures = material_sets[material_name]
+		var output_path = output_base.path_join(material_name + ".tres")
+		
+		if FileAccess.file_exists(output_path) and not force_overwrite and not merge_mode:
+			results.append({"status": "exists", "path": output_path, "textures": textures, "material_name": material_name})
+		else:
+			var result = _create_material_file(output_path, textures, merge_mode)
+			result["material_name"] = material_name
+			results.append(result)
 	
-	var result = _create_material_file(output_path, textures, merge_mode)
-	
-	return result
+	if results.size() == 1:
+		return results[0]
+	else:
+		return {"status": "multiple", "results": results}
 
 static func _create_material_file(output_path: String, textures: Dictionary, merge_mode: bool = false) -> Dictionary:
 	if not output_path.begins_with("res://") and not output_path.begins_with("user://"):
@@ -135,3 +148,49 @@ static func _create_material_file(output_path: String, textures: Dictionary, mer
 	
 	var action_type = "merged" if merge_mode else "created"
 	return {"status": "success", "message": "Material " + action_type + " successfully: " + output_path, "path": output_path}
+
+# Parse a texture filename and extract base name and texture type
+# Returns {base_name: String, property: String} or null if not recognized
+static func _parse_texture_file(file_name: String) -> Dictionary:
+	var base_name_lower = file_name.to_lower()
+	var base_name_normalized = base_name_lower.replace("-", "").replace("_", "")
+	
+	# Find which texture type this file represents
+	for texture_type in TEXTURE_TYPES:
+		if base_name_normalized.contains(texture_type):
+			var property = TEXTURE_TYPES[texture_type]
+			
+			# Extract the base name by finding the part before the texture type
+			var base_name = _extract_base_name(file_name, texture_type)
+			if base_name:
+				return {"base_name": base_name, "property": property}
+	
+	return {}
+
+# Extract the base material name from a texture filename
+static func _extract_base_name(file_name: String, texture_type: String) -> String:
+	var name_without_ext = file_name.get_basename()
+	var lower_name = name_without_ext.to_lower()
+	
+	# Find the texture type in the normalized name
+	var normalized = lower_name.replace("-", "").replace("_", "")
+	var type_pos = normalized.find(texture_type)
+	
+	if type_pos == -1:
+		return ""
+	
+	# Walk backwards from the type position to find the last separator in the original name
+	var char_count = 0
+	for i in range(lower_name.length()):
+		var c = lower_name[i]
+		if c != "_" and c != "-":
+			char_count += 1
+			if char_count > type_pos:
+				# Found the position where texture type starts
+				# Now walk back to find the last separator
+				for j in range(i - 1, -1, -1):
+					if lower_name[j] == "_" or lower_name[j] == "-":
+						return name_without_ext.substr(0, j)
+				break
+	
+	return name_without_ext

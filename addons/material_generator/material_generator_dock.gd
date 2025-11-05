@@ -269,48 +269,64 @@ func _get_output_path(folder_path: String) -> String:
 func _handle_result(result: Dictionary):
 	var should_append = recursive_mode and current_material_index > 0
 	
+	# Handle multiple materials from a single folder
+	if result.status == "multiple":
+		for sub_result in result.results:
+			_handle_single_result(sub_result, should_append, false)
+			should_append = true
+		current_material_index += 1
+		if current_material_index < pending_materials.size():
+			_schedule_next_material()
+		else:
+			if recursive_mode:
+				result_text.text += "\n\nBatch processing complete!"
+			_refresh_inspector()
+		return
+	
+	_handle_single_result(result, should_append, true)
+
+func _handle_single_result(result: Dictionary, should_append: bool, should_advance: bool):
 	match result.status:
 		"success":
 			_set_result(result.message, false, should_append)
-			current_material_index += 1
-			if current_material_index < pending_materials.size():
-				_schedule_next_material()
-			else:
-				_refresh_inspector()
+			if should_advance:
+				current_material_index += 1
+				if current_material_index < pending_materials.size():
+					_schedule_next_material()
+				else:
+					if recursive_mode:
+						result_text.text += "\n\nBatch processing complete!"
+					_refresh_inspector()
 		"error":
 			if not (recursive_mode and result.message.contains("No texture files found")):
 				_set_result(result.message, true, should_append)
-			current_material_index += 1
-			if current_material_index < pending_materials.size():
-				_schedule_next_material()
-			else:
-				_process_next_material()
+			if should_advance:
+				current_material_index += 1
+				if current_material_index < pending_materials.size():
+					_schedule_next_material()
+				else:
+					if recursive_mode and not result_text.text.is_empty():
+						result_text.text += "\n\nBatch processing complete!"
+					_refresh_inspector()
 		"exists":
 			if skip_all:
 				_set_result("Skipped: " + result.path, false, should_append)
-				current_material_index += 1
-				if current_material_index < pending_materials.size():
-					_schedule_next_material()
-				else:
-					_refresh_inspector()
+				if should_advance:
+					current_material_index += 1
+					if current_material_index < pending_materials.size():
+						_schedule_next_material()
+					else:
+						if recursive_mode:
+							result_text.text += "\n\nBatch processing complete!"
+						_refresh_inspector()
 			elif overwrite_all:
 				var folder_path = pending_materials[current_material_index]
 				var overwrite_result = generator.generate_material(folder_path, true, _get_output_path(folder_path), false)
-				_set_result(overwrite_result.message, overwrite_result.status == "error", should_append)
-				current_material_index += 1
-				if current_material_index < pending_materials.size():
-					_schedule_next_material()
-				else:
-					_refresh_inspector()
+				_handle_result(overwrite_result)  # Recursively handle in case of multiple materials
 			elif merge_all:
 				var folder_path = pending_materials[current_material_index]
 				var merge_result = generator.generate_material(folder_path, false, _get_output_path(folder_path), true)
-				_set_result(merge_result.message, merge_result.status == "error", should_append)
-				current_material_index += 1
-				if current_material_index < pending_materials.size():
-					_schedule_next_material()
-				else:
-					_refresh_inspector()
+				_handle_result(merge_result)  # Recursively handle in case of multiple materials
 			else:
 				_show_overwrite_dialog(result.path)
 
