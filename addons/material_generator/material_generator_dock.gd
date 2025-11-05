@@ -225,7 +225,7 @@ func _process_batch(parent_path: String):
 		_set_result("Error: Could not open folder: " + parent_path, true)
 		return
 	
-	var folders = []
+	var folders = [parent_path]
 	dir.list_dir_begin()
 	var file_name = dir.get_next()
 	while file_name != "":
@@ -234,17 +234,17 @@ func _process_batch(parent_path: String):
 		file_name = dir.get_next()
 	dir.list_dir_end()
 	
-	if folders.is_empty():
-		_set_result("No subfolders found", true)
-		return
-	
 	pending_materials = folders
 	current_material_index = 0
 	_process_next_material()
 
 func _process_next_material():
 	if current_material_index >= pending_materials.size():
-		result_text.text += "\n\nBatch processing complete!"
+		if recursive_mode:
+			if result_text.text.is_empty():
+				_set_result("Error: No texture files found in any folder", true)
+			else:
+				result_text.text += "\n\nBatch processing complete!"
 		_refresh_inspector()
 		return
 	
@@ -269,13 +269,21 @@ func _handle_result(result: Dictionary):
 	var should_append = recursive_mode and current_material_index > 0
 	
 	match result.status:
-		"success", "error":
-			_set_result(result.message, result.status == "error", should_append)
+		"success":
+			_set_result(result.message, false, should_append)
 			current_material_index += 1
 			if current_material_index < pending_materials.size():
 				_schedule_next_material()
 			else:
 				_refresh_inspector()
+		"error":
+			if not (recursive_mode and result.message.contains("No texture files found")):
+				_set_result(result.message, true, should_append)
+			current_material_index += 1
+			if current_material_index < pending_materials.size():
+				_schedule_next_material()
+			else:
+				_process_next_material()
 		"exists":
 			if skip_all:
 				_set_result("Skipped: " + result.path, false, should_append)
