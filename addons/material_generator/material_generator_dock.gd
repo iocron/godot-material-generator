@@ -173,7 +173,7 @@ func _refresh_inspector():
 		filesystem.scan()
 
 func _set_result(text: String, is_error: bool = false, append: bool = false):
-	if append:
+	if append and not result_text.text.is_empty():
 		result_text.text += "\n" + text
 	else:
 		result_text.text = text
@@ -207,6 +207,7 @@ func _on_generate_materials_pressed():
 	merge_all = false
 	pending_materials.clear()
 	current_material_index = 0
+	result_text.text = ""
 	
 	if recursive_mode:
 		_process_batch(selected_folder_path)
@@ -242,7 +243,7 @@ func _process_next_material():
 	if current_material_index >= pending_materials.size():
 		if recursive_mode:
 			if result_text.text.is_empty():
-				_set_result("Error: No texture files found in any folder", true)
+				_set_result("Error: No texture files found in folder", true)
 			else:
 				result_text.text += "\n\nBatch processing complete!"
 		_refresh_inspector()
@@ -350,7 +351,9 @@ func _on_skip_confirmed():
 	var should_append = recursive_mode and current_material_index > 0
 	if apply_to_all_checkbox.button_pressed:
 		skip_all = true
-	_set_result("Skipped: " + pending_materials[current_material_index].get_file(), false, should_append)
+	var folder_path = pending_materials[current_material_index]
+	var output_path = _get_output_path(folder_path).path_join(folder_path.get_file() + ".tres")
+	_set_result("Skipped: " + output_path, false, should_append)
 	current_material_index += 1
 	if current_material_index < pending_materials.size():
 		_schedule_next_material()
