@@ -1,0 +1,121 @@
+@tool
+extends RefCounted
+
+const TEXTURE_TYPES = {
+	"basecolor": "albedo_texture",
+	"albedo": "albedo_texture",
+	"diffuse": "albedo_texture",
+	"metallic": "metallic_texture",
+	"roughness": "roughness_texture",
+	"normal": "normal_texture",
+	"normalogl": "normal_texture",
+	"normalgl": "normal_texture",
+	"height": "heightmap_texture",
+	"heightmap": "heightmap_texture",
+	"ambientocclusion": "ao_texture",
+	"ao": "ao_texture",
+	"emission": "emission_texture"
+}
+
+static func generate_material(folder_path: String, force_overwrite: bool = false, output_folder: String = "", merge_mode: bool = false) -> Dictionary:
+	folder_path = folder_path.rstrip("/")
+	
+	if not folder_path.begins_with("res://") and not folder_path.begins_with("user://"):
+		return {"status": "error", "message": "Error: Path must be a valid res:// or user:// path: " + folder_path}
+	
+	var dir = DirAccess.open(folder_path)
+	if not dir:
+		return {"status": "error", "message": "Error: Could not open folder: " + folder_path}
+	
+	var textures = {}
+	var material_name = folder_path.get_file()
+	
+	dir.list_dir_begin()
+	var file_name = dir.get_next()
+	while file_name != "":
+		if not dir.current_is_dir() and not file_name.ends_with(".import"):
+			var lower_name = file_name.to_lower().replace("_", "").replace("-", "")
+			for texture_type in TEXTURE_TYPES:
+				if lower_name.contains(texture_type):
+					var property = TEXTURE_TYPES[texture_type]
+					if not textures.has(property):
+						textures[property] = folder_path.path_join(file_name)
+					break
+		file_name = dir.get_next()
+	dir.list_dir_end()
+	
+	if textures.is_empty():
+		return {"status": "error", "message": "Error: No texture files found in folder"}
+	
+	var output_base = output_folder if not output_folder.is_empty() else folder_path.get_base_dir()
+	var output_path = output_base.path_join(material_name + ".tres")
+	
+	if FileAccess.file_exists(output_path) and not force_overwrite and not merge_mode:
+		return {"status": "exists", "path": output_path, "textures": textures, "folder_path": folder_path}
+	
+	var result = _create_material_file(output_path, textures, merge_mode)
+	
+	return result
+
+static func _create_material_file(output_path: String, textures: Dictionary, merge_mode: bool = false) -> Dictionary:
+	if not output_path.begins_with("res://") and not output_path.begins_with("user://"):
+		return {"status": "error", "message": "Error: Output path must be a valid res:// or user:// path: " + output_path}
+	
+	var material = StandardMaterial3D.new()
+	
+	# In merge mode, load the existing material if it exists
+	if merge_mode and FileAccess.file_exists(output_path):
+		var existing_material = load(output_path)
+		if existing_material and existing_material is StandardMaterial3D:
+			material = existing_material.duplicate()
+		else:
+			return {"status": "error", "message": "Error: Existing file is not a valid StandardMaterial3D: " + output_path}
+	
+	# Apply textures with their specific properties
+	const TEXTURE_PROPERTIES = {
+		"albedo_texture": {"property": "albedo_texture"},
+		"metallic_texture": {"property": "metallic_texture", "enable_if_new": {"metallic": 1.0}},
+		"roughness_texture": {"property": "roughness_texture"},
+		"normal_texture": {"property": "normal_texture", "enable": {"normal_enabled": true}},
+		"heightmap_texture": {"property": "heightmap_texture", "enable": {"heightmap_enabled": true}},
+		"ao_texture": {"property": "ao_texture", "enable": {"ao_enabled": true}},
+		"emission_texture": {"property": "emission_texture", "enable": {"emission_enabled": true}}
+	}
+	
+	for texture_key in textures:
+		if TEXTURE_PROPERTIES.has(texture_key):
+			var texture = load(textures[texture_key])
+			if texture:
+				var props = TEXTURE_PROPERTIES[texture_key]
+				material.set(props.property, texture)
+				
+				# Always enable these features when texture is present
+				if props.has("enable"):
+					for enable_prop in props.enable:
+						material.set(enable_prop, props.enable[enable_prop])
+				
+				# Only set these in create/overwrite mode, not merge mode
+				if not merge_mode and props.has("enable_if_new"):
+					for enable_prop in props.enable_if_new:
+						material.set(enable_prop, props.enable_if_new[enable_prop])
+	
+	# Set the resource path before saving to ensure proper cache handling
+	material.take_over_path(output_path)
+	
+	# Save the material
+	var err = ResourceSaver.save(material, output_path)
+	if err != OK:
+		var error_msg = "Unknown error"
+		match err:
+			ERR_UNAUTHORIZED:
+				error_msg = "Permission denied - ensure path is writable"
+			ERR_FILE_CANT_WRITE:
+				error_msg = "Cannot write to file - check permissions"
+			ERR_FILE_BAD_PATH:
+				error_msg = "Invalid path"
+			_:
+				error_msg = "Error code: " + str(err)
+		return {"status": "error", "message": "Error: Failed to save material to " + output_path + " (" + error_msg + ")"}
+	
+	var action_type = "merged" if merge_mode else "created"
+	return {"status": "success", "message": "Material " + action_type + " successfully: " + output_path, "path": output_path}
