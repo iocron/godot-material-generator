@@ -5,13 +5,19 @@ const TEXTURE_TYPES = {
 	"basecolor": "albedo_texture",
 	"albedo": "albedo_texture",
 	"diffuse": "albedo_texture",
+	"diff": "albedo_texture",
+	"color": "albedo_texture",
 	"metallic": "metallic_texture",
 	"roughness": "roughness_texture",
+	"rough": "roughness_texture",
 	"normal": "normal_texture",
 	"normalogl": "normal_texture",
 	"normalgl": "normal_texture",
+	"nor": "normal_texture",
 	"height": "heightmap_texture",
 	"heightmap": "heightmap_texture",
+	"displacement": "heightmap_texture",
+	"disp": "heightmap_texture",
 	"ambientocclusion": "ao_texture",
 	"ao": "ao_texture",
 	"emission": "emission_texture"
@@ -30,19 +36,29 @@ static func generate_material(folder_path: String, force_overwrite: bool = false
 	var textures = {}
 	var material_name = folder_path.get_file()
 	
-	dir.list_dir_begin()
-	var file_name = dir.get_next()
-	while file_name != "":
-		if not dir.current_is_dir() and not file_name.ends_with(".import"):
-			var lower_name = file_name.to_lower().replace("_", "").replace("-", "")
-			for texture_type in TEXTURE_TYPES:
-				if lower_name.contains(texture_type):
-					var property = TEXTURE_TYPES[texture_type]
-					if not textures.has(property):
-						textures[property] = folder_path.path_join(file_name)
-					break
-		file_name = dir.get_next()
-	dir.list_dir_end()
+	# Scan current folder and common texture subdirectories
+	var scan_paths = [folder_path]
+	if dir.dir_exists(folder_path.path_join("textures")):
+		scan_paths.append(folder_path.path_join("textures"))
+	
+	for scan_path in scan_paths:
+		var scan_dir = DirAccess.open(scan_path)
+		if not scan_dir:
+			continue
+			
+		scan_dir.list_dir_begin()
+		var file_name = scan_dir.get_next()
+		while file_name != "":
+			if not scan_dir.current_is_dir() and not file_name.ends_with(".import"):
+				var lower_name = file_name.to_lower().replace("_", "").replace("-", "")
+				for texture_type in TEXTURE_TYPES:
+					if lower_name.contains(texture_type):
+						var property = TEXTURE_TYPES[texture_type]
+						if not textures.has(property):
+							textures[property] = scan_path.path_join(file_name)
+						break
+			file_name = scan_dir.get_next()
+		scan_dir.list_dir_end()
 	
 	if textures.is_empty():
 		return {"status": "error", "message": "Error: No texture files found in folder"}
