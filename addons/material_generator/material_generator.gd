@@ -1,6 +1,8 @@
 @tool
 extends RefCounted
 
+const SUPPORTED_FORMATS = ["png", "jpg", "jpeg", "bmp", "tga", "webp", "svg", "dds", "hdr"]
+
 const TEXTURE_TYPES = {
 	"basecolor": "albedo_texture",
 	"albedo": "albedo_texture",
@@ -50,16 +52,19 @@ static func generate_material(folder_path: String, force_overwrite: bool = false
 		var file_name = scan_dir.get_next()
 		while file_name != "":
 			if not scan_dir.current_is_dir() and not file_name.ends_with(".import"):
-				var texture_info = _parse_texture_file(file_name)
-				if texture_info:
-					var base_name = texture_info.base_name
-					var property = texture_info.property
-					
-					if not material_sets.has(base_name):
-						material_sets[base_name] = {}
-					
-					if not material_sets[base_name].has(property):
-						material_sets[base_name][property] = scan_path.path_join(file_name)
+				# Check if file format is supported
+				var extension = file_name.get_extension().to_lower()
+				if extension in SUPPORTED_FORMATS:
+					var texture_info = _parse_texture_file(file_name)
+					if texture_info:
+						var base_name = texture_info.base_name
+						var property = texture_info.property
+						
+						if not material_sets.has(base_name):
+							material_sets[base_name] = {}
+						
+						if not material_sets[base_name].has(property):
+							material_sets[base_name][property] = scan_path.path_join(file_name)
 			file_name = scan_dir.get_next()
 		scan_dir.list_dir_end()
 	
@@ -111,6 +116,7 @@ static func _create_material_file(output_path: String, textures: Dictionary, mer
 		"emission_texture": {"property": "emission_texture", "enable": {"emission_enabled": true}}
 	}
 	
+	var skipped_textures = []
 	for texture_key in textures:
 		if TEXTURE_PROPERTIES.has(texture_key):
 			var texture = load(textures[texture_key])
@@ -127,6 +133,8 @@ static func _create_material_file(output_path: String, textures: Dictionary, mer
 				if not merge_mode and props.has("enable_if_new"):
 					for enable_prop in props.enable_if_new:
 						material.set(enable_prop, props.enable_if_new[enable_prop])
+			else:
+				skipped_textures.append(textures[texture_key])
 	
 	# Set the resource path before saving to ensure proper cache handling
 	material.take_over_path(output_path)
@@ -147,7 +155,12 @@ static func _create_material_file(output_path: String, textures: Dictionary, mer
 		return {"status": "error", "message": "Error: Failed to save material to " + output_path + " (" + error_msg + ")"}
 	
 	var action_type = "merged" if merge_mode else "created"
-	return {"status": "success", "message": "Material " + action_type + " successfully: " + output_path, "path": output_path}
+	var message = "Material " + action_type + " successfully: " + output_path
+	if not skipped_textures.is_empty():
+		message += "\n  Warning: Skipped unsupported texture formats:"
+		for skipped in skipped_textures:
+			message += "\n    - " + skipped.get_file()
+	return {"status": "success", "message": message, "path": output_path}
 
 # Parse a texture filename and extract base name and texture type
 # Returns {base_name: String, property: String} or null if not recognized
