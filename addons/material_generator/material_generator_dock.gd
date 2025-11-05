@@ -37,7 +37,7 @@ func _ready():
 	
 	var folder_selection_container = VBoxContainer.new()
 	var generate_label = Label.new()
-	generate_label.text = "Generate from folder(s):"
+	generate_label.text = "Generate .tres Materials from Folder(s):"
 	folder_selection_container.add_child(generate_label)
 	
 	select_folder_button = Button.new()
@@ -51,14 +51,15 @@ func _ready():
 	recursive_checkbox = CheckBox.new()
 	recursive_checkbox.text = "Recursive"
 	recursive_checkbox.button_pressed = true
-	recursive_checkbox.tooltip_text = "When enabled, processes all subfolders within the selected folder.\nWhen disabled, only processes the selected folder itself."
+	recursive_checkbox.tooltip_text = "When enabled, processes the selected folder and all subfolders.\nWhen disabled, only processes the selected folder itself."
 	recursive_checkbox.toggled.connect(_on_recursive_toggled)
 	checkbox_container.add_child(recursive_checkbox)
 	
 	texture_overrides_checkbox = CheckBox.new()
-	texture_overrides_checkbox.text = "Override to sane defaults (AmbientCG compatible)"
+	texture_overrides_checkbox.text = "Override with AmbientCG compatible settings"
+	texture_overrides_checkbox.text = "Gray Channel & Height Overrides"
 	texture_overrides_checkbox.button_pressed = true
-	texture_overrides_checkbox.tooltip_text = "Apply standard texture channel settings:\n• Roughness → Texture Channel: Gray\n• Ambient Occlusion → Texture Channel: Gray\n• Height → Scale: 1.0\n\nINFO: Use this if you have Materials from AmbientCG or similar Sources."
+	texture_overrides_checkbox.tooltip_text = "Apply standard texture channel settings:\n• Roughness → Texture Channel: Gray\n• Ambient Occlusion → Texture Channel: Gray\n• Height → Scale: 1.0\n\nNote: Use these settings for materials with gray texture channels (similar to AmbientCG’s defaults)"
 	texture_overrides_checkbox.toggled.connect(_on_texture_overrides_toggled)
 	checkbox_container.add_child(texture_overrides_checkbox)
 	
